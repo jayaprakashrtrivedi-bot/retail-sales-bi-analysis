@@ -1,0 +1,49 @@
+// Retail Sales BI — DAX measures
+// Model: fact_sales (many) -> dim_product, dim_store, 'Date' (one). Mark 'Date' as date table.
+
+// ---------- Date table ----------
+Date =
+ADDCOLUMNS (
+    CALENDAR ( DATE ( 2024, 1, 1 ), DATE ( 2025, 12, 31 ) ),
+    "Year", YEAR ( [Date] ),
+    "MonthNo", MONTH ( [Date] ),
+    "Month", FORMAT ( [Date], "MMM" ),
+    "YearMonth", FORMAT ( [Date], "YYYY-MM" ),
+    "Quarter", "Q" & QUARTER ( [Date] ),
+    "IsWeekend", WEEKDAY ( [Date], 2 ) > 5
+)
+
+// ---------- Core ----------
+Revenue = SUM ( fact_sales[SalesAmount] )
+Cost = SUM ( fact_sales[CostAmount] )
+Gross Profit = [Revenue] - [Cost]
+Margin % = DIVIDE ( [Gross Profit], [Revenue] )
+Orders = DISTINCTCOUNT ( fact_sales[OrderID] )
+Units = SUM ( fact_sales[Quantity] )
+Avg Order Value = DIVIDE ( [Revenue], [Orders] )
+
+// ---------- Time intelligence ----------
+Revenue PY = CALCULATE ( [Revenue], SAMEPERIODLASTYEAR ( 'Date'[Date] ) )
+Revenue YoY % = DIVIDE ( [Revenue] - [Revenue PY], [Revenue PY] )
+Revenue YTD = TOTALYTD ( [Revenue], 'Date'[Date] )
+Revenue 3M Rolling =
+CALCULATE ( [Revenue], DATESINPERIOD ( 'Date'[Date], MAX ( 'Date'[Date] ), -3, MONTH ) )
+
+// ---------- Ranking & share ----------
+Product Rank =
+RANKX ( ALLSELECTED ( dim_product[ProductName] ), [Revenue],, DESC, DENSE )
+Category Share % =
+DIVIDE ( [Revenue], CALCULATE ( [Revenue], ALLSELECTED ( dim_product[Category] ) ) )
+
+// ---------- Discount analysis ----------
+Discounted Revenue % =
+DIVIDE ( CALCULATE ( [Revenue], fact_sales[DiscountPct] > 0 ), [Revenue] )
+Avg Discount % = AVERAGE ( fact_sales[DiscountPct] )
+
+// ---------- Channel ----------
+Online Share % =
+DIVIDE ( CALCULATE ( [Revenue], fact_sales[Channel] = "Online" ), [Revenue] )
+
+// ---------- Dynamic title ----------
+Report Title =
+"Sales Overview — " & SELECTEDVALUE ( 'Date'[Year], "All Years" )
